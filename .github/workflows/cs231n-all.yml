@@ -17,7 +17,7 @@ jobs:
       - name: Install Python dependencies (NumPy, SciPy, Cython, CPU PyTorch, Torchvision, Einops, OpenCV)
         run: |
           python -m pip install --upgrade pip
-          pip install numpy scipy cython setuptools future pillow tqdm einops opencv-python-headless
+          pip install numpy scipy cython setuptools future pillow tqdm einops opencv-python-headless h5py
           pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
       - name: Build Assignment 2 Cython im2col extension
         run: |
