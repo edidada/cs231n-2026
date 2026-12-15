@@ -221,7 +221,12 @@ def main():
     word_to_idx = {"<NULL>": 0, "<START>": 1, "<END>": 2, "cat": 3, "dog": 4, "runs": 5, "sits": 6}
     feats = torch.randn(8, 16)
     caps = torch.tensor([[1, 3, 5, 2, 0], [1, 4, 6, 2, 0]] * 4, dtype=torch.long)
-    cap_data = {"train_features": feats.numpy(), "train_captions": caps.numpy(), "train_image_idxs": np.arange(8)}
+    cap_data = {
+        "train_features": feats.numpy(),
+        "train_captions": caps.numpy(),
+        "train_image_idxs": np.arange(8),
+        "train_urls": np.array([f"img_{i}" for i in range(8)]),
+    }
     cap_losses = {}
     for cell in ("rnn", "lstm"):
         cap_model = CaptioningRNN(word_to_idx, input_dim=16, wordvec_dim=16, hidden_dim=32, cell_type=cell)
