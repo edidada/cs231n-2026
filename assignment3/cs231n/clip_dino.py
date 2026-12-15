@@ -267,3 +267,4 @@ class DINOSegmentation:
         X_test = X_test.to(self.device)
         logits = self.model(X_test)
         pred_classes = torch.argmax(logits, dim=-1)
+        return pred_classes
