@@ -39,19 +39,12 @@ def softmax_loss_naive(W, X, y, reg):
         logp = np.log(p)
 
         loss -= logp[y[i]]  # negative log probability is the loss
+        for j in range(num_classes):
+            dW[:, j] += X[i] * (p[j] - (1.0 if j == y[i] else 0.0))
 
-
-    # normalized hinge loss plus regularization
+    # normalized loss plus regularization
     loss = loss / num_train + reg * np.sum(W * W)
-
-    #############################################################################
-    # TODO:                                                                     #
-    # Compute the gradient of the loss function and store it dW.                #
-    # Rather that first computing the loss and then computing the derivative,   #
-    # it may be simpler to compute the derivative at the same time that the     #
-    # loss is being computed. As a result you may need to modify some of the    #
-    # code above to compute the gradient.                                       #
-    #############################################################################
+    dW = dW / num_train + 2.0 * reg * W
 
 
     return loss, dW
@@ -68,22 +61,16 @@ def softmax_loss_vectorized(W, X, y, reg):
     dW = np.zeros_like(W)
 
 
-    #############################################################################
-    # TODO:                                                                     #
-    # Implement a vectorized version of the softmax loss, storing the           #
-    # result in loss.                                                           #
-    #############################################################################
+    num_train = X.shape[0]
+    scores = X.dot(W)
+    scores -= np.max(scores, axis=1, keepdims=True)
+    p = np.exp(scores)
+    p /= np.sum(p, axis=1, keepdims=True)
+    loss = -np.sum(np.log(p[np.arange(num_train), y])) / num_train + reg * np.sum(W * W)
 
-
-    #############################################################################
-    # TODO:                                                                     #
-    # Implement a vectorized version of the gradient for the softmax            #
-    # loss, storing the result in dW.                                           #
-    #                                                                           #
-    # Hint: Instead of computing the gradient from scratch, it may be easier    #
-    # to reuse some of the intermediate values that you used to compute the     #
-    # loss.                                                                     #
-    #############################################################################
+    dscores = p.copy()
+    dscores[np.arange(num_train), y] -= 1.0
+    dW = X.T.dot(dscores) / num_train + 2.0 * reg * W
 
 
     return loss, dW

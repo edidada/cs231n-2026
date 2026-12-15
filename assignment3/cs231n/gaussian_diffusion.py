@@ -97,12 +97,9 @@ class GaussianDiffusion(nn.Module):
             x_start: (b, *) tensor. Starting image.
         """
         x_start = None
-        ####################################################################
-        # TODO:
-        # Transform x_t and noise to get x_start according to Eq.(4) and Eq.(14).
-        # Look at the coeffs in `__init__` method and use the `extract` function.
-        ####################################################################
-
+        sqrt_alpha_bar = extract(self.sqrt_alphas_cumprod, t, x_t.shape)
+        sqrt_one_minus_alpha_bar = extract(self.sqrt_one_minus_alphas_cumprod, t, x_t.shape)
+        x_start = (x_t - sqrt_one_minus_alpha_bar * noise) / sqrt_alpha_bar
         ####################################################################
         return x_start
 
@@ -116,11 +113,9 @@ class GaussianDiffusion(nn.Module):
             pred_noise: (b, *) tensor. Predicted noise.
         """
         pred_noise = None
-        ####################################################################
-        # TODO:
-        # Transform x_t and noise to get x_start according to Eq.(4) and Eq.(14).
-        # Look at the coeffs in `__init__` method and use the `extract` function.
-        ####################################################################
+        sqrt_alpha_bar = extract(self.sqrt_alphas_cumprod, t, x_t.shape)
+        sqrt_one_minus_alpha_bar = extract(self.sqrt_one_minus_alphas_cumprod, t, x_t.shape)
+        pred_noise = (x_t - sqrt_alpha_bar * x_start) / sqrt_one_minus_alpha_bar
 
         ####################################################################
         return pred_noise
@@ -159,19 +154,16 @@ class GaussianDiffusion(nn.Module):
         t = torch.full((x_t.shape[0],), t, device=x_t.device, dtype=torch.long)  # (b,)
         x_tm1 = None  # sample x_{t-1} from p(x_{t-1} | x_t)
 
-        ##################################################################
-        # TODO: Implement the sampling step p(x_{t-1} | x_t) according to Eq. (6):
-        #
-        # - Steps:
-        #   1. Get the model prediction by calling self.model with appropriate args.
-        #   2. The model output can be either noise or x_start depending on self.objective.
-        #      You can recover the other by calling self.predict_start_from_noise or
-        #      self.predict_noise_from_start as needed.
-        #   3. Clamp predicted x_start to the valid range [-1, 1]. This ensures the
-        #      generation remains stable during denoising iterations.
-        #   4. Get the mean and std for q(x_{t-1} | x_t, x_0) using self.q_posterior,
-        #      and sample x_{t-1}.
-        ##################################################################
+        model_out = self.model(x_t, t, model_kwargs=model_kwargs)
+        if self.objective == "pred_noise":
+            pred_x_start = self.predict_start_from_noise(x_t, t, model_out)
+        else:
+            pred_x_start = model_out
+        pred_x_start = torch.clamp(pred_x_start, -1.0, 1.0)
+        posterior_mean, posterior_std = self.q_posterior(pred_x_start, x_t, t)
+        nonzero_mask = (t > 0).float().reshape(-1, *([1] * (x_t.ndim - 1)))
+        noise = torch.randn_like(x_t)
+        x_tm1 = posterior_mean + nonzero_mask * posterior_std * noise
         
         ##################################################################
 
@@ -208,15 +200,9 @@ class GaussianDiffusion(nn.Module):
         """
 
         x_t = None
-        ####################################################################
-        # TODO:
-        # Implement sampling from q(x_t | x_0) according to Eq. (4) of the paper.
-        # Hints: (1) Look at the `__init__` method to see precomputed coefficients.
-        # (2) Use the `extract` function defined above to extract the coefficients
-        # for the given time step `t`. (3) Recall that sampling from N(mu, sigma^2)
-        # can be done as: x_t = mu + sigma * noise where noise is sampled from N(0, 1).
-        # Approximately 3 lines of code.
-        ####################################################################
+        sqrt_alpha_bar = extract(self.sqrt_alphas_cumprod, t, x_start.shape)
+        sqrt_one_minus_alpha_bar = extract(self.sqrt_one_minus_alphas_cumprod, t, x_start.shape)
+        x_t = sqrt_alpha_bar * x_start + sqrt_one_minus_alpha_bar * noise
 
         ####################################################################
         return x_t
@@ -230,14 +216,9 @@ class GaussianDiffusion(nn.Module):
         loss_weight = extract(self.loss_weight, t, target.shape)  # (b, *)
         loss = None
 
-        ####################################################################
-        # TODO:
-        # Implement the loss function according to Eq. (14) of the paper.
-        # First, sample x_t from q(x_t | x_0) using the `q_sample` function.
-        # Then, get model predictions by calling self.model with appropriate args.
-        # Finally, compute the weighted MSE loss.
-        # Approximately 3-4 lines of code.
-        ####################################################################
+        x_t = self.q_sample(x_start, t, noise)
+        model_out = self.model(x_t, t, model_kwargs=model_kwargs)
+        loss = (loss_weight * (model_out - target) ** 2).mean()
 
         ####################################################################
 

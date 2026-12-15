@@ -13,17 +13,9 @@ def sim(z_i, z_j):
     - A scalar value that is the normalized dot product between z_i and z_j.
     """
     norm_dot_product = None
-    ##############################################################################
-    # TODO: Start of your code.                                                  #
-    #                                                                            #
-    # HINT: torch.linalg.norm might be helpful.                                  #
-    ##############################################################################
-    
-    
-    ##############################################################################
-    #                               END OF YOUR CODE                             #
-    ##############################################################################
-    
+    norm_dot_product = torch.dot(z_i.flatten(), z_j.flatten()) / (
+        torch.linalg.norm(z_i) * torch.linalg.norm(z_j)
+    )
     return norm_dot_product
 
 
@@ -49,11 +41,15 @@ def simclr_loss_naive(out_left, out_right, tau):
     for k in range(N):  # loop through each positive pair (k, k+N)
         z_k, z_k_N = out[k], out[k+N]
         
-        ##############################################################################
-        # TODO: Start of your code.                                                  #
-        #                                                                            #
-        # Hint: Compute l(k, k+N) and l(k+N, k).                                     #
-        ##############################################################################
+        denom_k = 0.0
+        denom_k_N = 0.0
+        for m in range(2 * N):
+            if m != k:
+                denom_k = denom_k + torch.exp(sim(z_k, out[m]) / tau)
+            if m != k + N:
+                denom_k_N = denom_k_N + torch.exp(sim(z_k_N, out[m]) / tau)
+        num = torch.exp(sim(z_k, z_k_N) / tau)
+        total_loss = total_loss - torch.log(num / denom_k) - torch.log(num / denom_k_N)
         
         ##############################################################################
         #                               END OF YOUR CODE                             #
@@ -78,16 +74,9 @@ def sim_positive_pairs(out_left, out_right):
     """
     pos_pairs = None
     
-    ##############################################################################
-    # TODO: Start of your code.                                                  #
-    #                                                                            #
-    # HINT: torch.linalg.norm might be helpful.                                  #
-    ##############################################################################
-    
-    
-    ##############################################################################
-    #                               END OF YOUR CODE                             #
-    ##############################################################################
+    left_norm = out_left / torch.linalg.norm(out_left, dim=1, keepdim=True)
+    right_norm = out_right / torch.linalg.norm(out_right, dim=1, keepdim=True)
+    pos_pairs = torch.sum(left_norm * right_norm, dim=1, keepdim=True)
     return pos_pairs
 
 
@@ -103,9 +92,8 @@ def compute_sim_matrix(out):
     """
     sim_matrix = None
     
-    ##############################################################################
-    # TODO: Start of your code.                                                  #
-    ##############################################################################
+    out_norm = out / torch.linalg.norm(out, dim=1, keepdim=True)
+    sim_matrix = out_norm @ out_norm.T
     
 
     
@@ -128,35 +116,26 @@ def simclr_loss_vectorized(out_left, out_right, tau, device='cuda'):
     # Compute similarity matrix between all pairs of augmented examples in the batch.
     sim_matrix = compute_sim_matrix(out)  # [2*N, 2*N]
     
-    ##############################################################################
-    # TODO: Start of your code. Follow the hints.                                #
-    ##############################################################################
-    
-    # Step 1: Use sim_matrix to compute the denominator value for all augmented samples.
-    # Hint: Compute e^{sim / tau} and store into exponential, which should have shape 2N x 2N.
-    exponential = None
-    
+    exponential = torch.exp(sim_matrix / tau)
+
     # This binary mask zeros out terms where k=i.
-    mask = (torch.ones_like(exponential, device=device) - torch.eye(2 * N, device=device)).to(device).bool()
-    
+    mask = (torch.ones_like(exponential, device=out.device) - torch.eye(2 * N, device=out.device)).bool()
+
     # We apply the binary mask.
     exponential = exponential.masked_select(mask).view(2 * N, -1)  # [2*N, 2*N-1]
-    
-    # Hint: Compute the denominator values for all augmented samples. This should be a 2N x 1 vector.
-    denom = None
 
-    # Step 2: Compute similarity between positive pairs.
-    # You can do this in two ways: 
-    # Option 1: Extract the corresponding indices from sim_matrix. 
-    # Option 2: Use sim_positive_pairs().
-    
-    
-    # Step 3: Compute the numerator value for all augmented samples.
-    numerator = None
-    
-    
-    # Step 4: Now that you have the numerator and denominator for all augmented samples, compute the total loss.
-    loss = None
+    # Compute the denominator values for all augmented samples.
+    denom = torch.sum(exponential, dim=1, keepdim=True)
+
+    # Compute similarity between positive pairs.
+    pos_sim = sim_positive_pairs(out_left, out_right)
+    pos_sim = torch.cat([pos_sim, pos_sim], dim=0)
+
+    # Compute the numerator value for all augmented samples.
+    numerator = torch.exp(pos_sim / tau)
+
+    # Compute the total loss.
+    loss = -torch.log(numerator / denom).mean()
     
     ##############################################################################
     #                               END OF YOUR CODE                             #

@@ -1,0 +1,44 @@
+name: Stanford CS231n 2026 Assignments 1-3 Verification
+on:
+  push:
+    branches: [edidada/cs231n-2026-labs]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-assignments:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python dependencies (NumPy, SciPy, Cython, CPU PyTorch, Torchvision, Einops, OpenCV)
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy scipy cython setuptools future pillow tqdm einops opencv-python-headless
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+      - name: Build Assignment 2 Cython im2col extension
+        run: |
+          cd assignment2/cs231n
+          python setup.py build_ext --inplace
+      - name: Verify Assignment 1 (KNN, Softmax, Layers, Optimizers, TwoLayerNet, FullyConnectedNet)
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          python tests/verify_a1.py 2>&1 | tee results/a1.log
+      - name: Verify Assignment 2 (BN, LN, Dropout, Conv/Pool, Spatial BN/GN, ThreeLayerConvNet, RNN/LSTM Captioning)
+        run: |
+          set -euo pipefail
+          python tests/verify_a2.py 2>&1 | tee results/a2.log
+      - name: Verify Assignment 3 (Transformer/ViT, DDPM/UNet/CFG, SimCLR sanity key, CLIP/DINO)
+        run: |
+          set -euo pipefail
+          python tests/verify_a3.py 2>&1 | tee results/a3.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cs231n-2026-a1-a3-results
+          path: results/
+          retention-days: 30
